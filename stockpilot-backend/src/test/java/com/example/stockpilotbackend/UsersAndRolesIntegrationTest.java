@@ -169,6 +169,49 @@ class UsersAndRolesIntegrationTest {
     }
 
     @Test
+    void userCanCreateOutMovement() throws Exception {
+        String adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+        MvcResult categoryResult = mockMvc.perform(post("/api/categorias")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Electronics"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long categoryId = objectMapper.readTree(categoryResult.getResponse().getContentAsString()).get("id").asLong();
+        MvcResult productResult = mockMvc.perform(post("/api/productos")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "USB Cable",
+                                "price", 9.99,
+                                "currentStock", 10,
+                                "minimumStock", 5,
+                                "categoryId", categoryId))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long productId = objectMapper.readTree(productResult.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Plain User",
+                                "email", "plain@stockpilot.com",
+                                "password", "PlainPass123"))))
+                .andExpect(status().isCreated());
+        String userToken = login("plain@stockpilot.com", "PlainPass123");
+
+        mockMvc.perform(post("/api/movimientos")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "productId", productId,
+                                "type", "OUT",
+                                "quantity", 3))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("OUT"));
+    }
+
+    @Test
     void userIsForbiddenOnCreateMovement() throws Exception {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

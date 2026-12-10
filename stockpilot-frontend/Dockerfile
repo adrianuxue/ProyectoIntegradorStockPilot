@@ -8,6 +8,8 @@ COPY package*.json ./
 RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
 COPY . .
+ARG APP_ENV=local
+ENV APP_ENV=$APP_ENV
 RUN npm run build
 
 # ---- Runtime stage: Nginx serving the SPA and proxying /api/ ----

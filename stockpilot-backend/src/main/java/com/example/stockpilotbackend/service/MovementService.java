@@ -5,6 +5,7 @@ import com.example.stockpilotbackend.dto.MovementResponse;
 import com.example.stockpilotbackend.entity.InventoryMovement;
 import com.example.stockpilotbackend.entity.MovementType;
 import com.example.stockpilotbackend.entity.Product;
+import com.example.stockpilotbackend.entity.Role;
 import com.example.stockpilotbackend.entity.User;
 import com.example.stockpilotbackend.exception.BusinessException;
 import com.example.stockpilotbackend.exception.ResourceNotFoundException;
@@ -12,6 +13,7 @@ import com.example.stockpilotbackend.repository.MovementRepository;
 import com.example.stockpilotbackend.repository.ProductRepository;
 import com.example.stockpilotbackend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,10 +51,19 @@ public class MovementService {
             throw new BusinessException("La cantidad debe ser mayor a 0");
         }
         MovementType type = MovementType.valueOf(request.type());
-        Product product = productRepository.findById(request.productId())
-                .orElseThrow(() -> new ResourceNotFoundException("El producto no existe: " + request.productId()));
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("El usuario no existe: " + userEmail));
+
+        // Business rule: only ADMIN/SUPERADMIN register inbound stock (IN).
+        // Plain users (USER) may only register outbound stock (OUT), e.g. sales.
+        // Checked before product lookup so authorization does not depend on resource existence.
+        if (type == MovementType.IN && user.getRole() == Role.USER) {
+            throw new AccessDeniedException(
+                    "Los usuarios normales solo pueden registrar salidas de stock (OUT)");
+        }
+
+        Product product = productRepository.findById(request.productId())
+                .orElseThrow(() -> new ResourceNotFoundException("El producto no existe: " + request.productId()));
 
         if (type == MovementType.IN) {
             product.setCurrentStock(product.getCurrentStock() + request.quantity());
