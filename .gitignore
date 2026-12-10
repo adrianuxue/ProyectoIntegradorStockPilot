@@ -1,0 +1,35 @@
+# Environment — secrets never go to git (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+node_modules/
+dist/
+target/
+build/
+coverage/
+
+# Java / Gradle
+*.class
+.java/
+.gradle/
+
+# Logs
+logs/
+*.log
+
+# IDEs / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Compose local overrides
+docker-compose.override.yml
+
+# Temp
+tmp/
+
+# Local agent tooling cache
+.atl/
