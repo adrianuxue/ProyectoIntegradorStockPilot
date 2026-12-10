@@ -25,7 +25,10 @@ services:
       - db-net
 
   frontend:
-    build: ./stockpilot-frontend
+    build:
+      context: ./stockpilot-frontend
+      args:
+        APP_ENV: ${APP_ENV:?Define APP_ENV (test o prod)}
     image: stockpilot-frontend:${APP_ENV}
     container_name: stockpilot-${APP_ENV}-frontend
     restart: unless-stopped

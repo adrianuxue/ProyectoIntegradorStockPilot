@@ -20,12 +20,12 @@ This repository contains everything needed to run and deploy it: a React fronten
 
 ## Architecture
 
-The browser only ever talks to Nginx. The shared HTTPS reverse proxy on the EC2 instance routes each project's subdomain to that project's frontend container; the frontend nginx serves the React SPA at the root and forwards `/api` requests to the Spring Boot backend, which reaches the shared MySQL over an internal network. No container publishes ports to the host.
+The browser only ever talks to Nginx. The shared HTTPS reverse proxy on the EC2 instance routes each project and environment by path on one domain; it strips the path prefix before forwarding to the frontend container. The frontend nginx serves the React SPA and forwards `/api` requests to the Spring Boot backend, which reaches the shared MySQL over an internal network. No container publishes ports to the host.
 
 ```
 Browser
    |
-   |  http://localhost:5173  (local dev, Vite)  |  https://stockpilot[-test].elias-mb.duckdns.org  (via shared proxy)
+   |  http://localhost:5173  (local dev, Vite)  |  https://elias-mb.duckdns.org/stockpilot[-test]/  (via shared proxy)
    v
 +--------------------------+           +----------------------+        +------------------+
 |  frontend (nginx)        |   /api/   |       backend        |        | mysql-compartida |
@@ -38,18 +38,18 @@ Browser
 
 ## Deployment architecture (shared EC2)
 
-StockPilot deploys to a shared EC2 instance — one Nginx proxy, one Jenkins, one shared MySQL — using **one subdomain per project**, with the SPA at the root and the API under the relative `/api` path.
+StockPilot deploys to a shared EC2 instance — one Nginx proxy, one domain, one Jenkins, and one shared MySQL. The frontend is built with an environment-specific base path; the shared proxy strips that prefix before forwarding to its container.
 
 | Environment | SPA URL | API URL |
 |---|---|---|
 | Local dev (Vite) | `http://localhost:5173/` | `http://localhost:5173/api/...` (Vite proxies `/api` to `localhost:8080`) |
-| Shared proxy (test) | `https://stockpilot-test.elias-mb.duckdns.org/` | `https://stockpilot-test.elias-mb.duckdns.org/api/...` |
-| Shared proxy (prod) | `https://stockpilot.elias-mb.duckdns.org/` | `https://stockpilot.elias-mb.duckdns.org/api/...` |
+| Shared proxy (test) | `https://elias-mb.duckdns.org/stockpilot-test/` | `https://elias-mb.duckdns.org/stockpilot-test/api/...` |
+| Shared proxy (prod) | `https://elias-mb.duckdns.org/stockpilot/` | `https://elias-mb.duckdns.org/stockpilot/api/...` |
 
 How a request flows:
 
-- The shared nginx maps the project subdomain to the **frontend container** (`stockpilot-<APP_ENV>-frontend:80`) over the external `proxy-net` network.
-- The frontend container's nginx serves the SPA at the root and proxies `/api/` and Swagger paths to the **backend container** (`backend:8080`) over the internal `app` network — no path rewrite needed, the backend serves `/api` directly.
+- The shared nginx maps the path prefix to the **frontend container** (`stockpilot-<APP_ENV>-frontend:80`) over the external `proxy-net` network and removes that prefix.
+- The frontend build sets React Router, assets, and API requests to the environment base path. Its container nginx receives requests at `/`, serves the SPA, and proxies `/api/` and Swagger paths to the **backend container** (`backend:8080`) over the internal `app` network.
 - The backend reaches the **shared MySQL** (`mysql-compartida`) over the external `db-net` network, using the per-environment database (`stockpilot_test` / `stockpilot_prod`).
 
 `APP_ENV` (`test` or `prod`) names the containers and images (`stockpilot-<APP_ENV>-backend` / `stockpilot-frontend`), so both environments run side by side. There are **no published ports anywhere**: the only entry point is the shared HTTPS proxy.
@@ -327,16 +327,14 @@ Validar rama (only `test`/`prod` deploy; others are `NOT_BUILT`) → Tests backe
 
 The compose stages run with `--env-file "$ENV_FILE"`, where `ENV_FILE` is the per-branch file credential (`stockpilot-env-test` / `stockpilot-env-prod`). `COMPOSE_PROJECT_NAME` is set to `stockpilot-<BRANCH_NAME>` so the two environments never collide. The agent only needs Docker — no JDK, Maven, or Node on the host.
 
-## EC2 & shared infrastructure (FUTURE — not implemented yet)
+## EC2 & shared infrastructure
 
-The target is **one EC2 instance** shared by three applications (StockPilot + two others):
+The instance is shared by three applications (StockPilot, AgroFresh, and SIGEM):
 
-- Single shared **Nginx** reverse proxy on ports 80/443, with **one subdomain per app** (`stockpilot.elias-mb.duckdns.org` for StockPilot).
+- Single shared **Nginx** reverse proxy on ports 80/443 and one domain, with paths `/stockpilot/` (prod) and `/stockpilot-test/` (test).
 - **DuckDNS** for the domain, **Certbot** for TLS certificates.
 - A **shared MySQL 8** instance hosting one database per app and environment (`stockpilot_test`, `stockpilot_prod`).
 - **One Jenkins** for all three apps (no duplicated CI).
-
-⚠️ **The shared proxy/DuckDNS/Jenkins layer is NOT set up yet.** The repo already matches the guide's contract (compose with no published ports, external `proxy-net`/`db-net` networks, shared `mysql-compartida`), so the server-side setup plugs in without further repo changes.
 
 Allowed public ports on the instance: **8080** (Jenkins), **80**, **443**, and **3306** (restricted by security group source IP). StockPilot containers publish **no ports at all** — the only entry point is the shared HTTPS proxy.
 
@@ -368,6 +366,6 @@ If both images build cleanly, the repo is deployment-ready. The full stack only 
 | Backend logs `Communications link failure` | The shared MySQL is unreachable: check `DB_HOST` (`mysql-compartida`) and that the container is attached to `db-net`. |
 | Frontend reachable but API calls fail | Backend not up. `docker compose logs -f backend`. |
 | `Access denied for user ...` | Wrong `DB_USER`/`DB_PASSWORD` for the shared database; fix the Jenkins env credential values. |
-| Swagger 404 | The frontend nginx proxies Swagger paths; use `https://stockpilot[-test].elias-mb.duckdns.org/swagger-ui.html` (on the EC2 host there is no published backend port). |
+| Swagger 404 | The frontend nginx proxies Swagger paths; use `https://elias-mb.duckdns.org/stockpilot/swagger-ui.html` (prod) or `/stockpilot-test/swagger-ui.html` (test). |
 | "No SUPERADMIN was created" warning at startup | `APP_SUPERADMIN_EMAIL`/`APP_SUPERADMIN_PASSWORD` are empty and the users table was empty. Set them in the env credential and redeploy. |
 | Anything else | `docker compose logs -f` on the instance to see live output. |
