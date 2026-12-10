@@ -1,0 +1,44 @@
+# StockPilot stack per the shared-EC2 deployment guide (guia-despliegue-companeros.md).
+# No `ports:` anywhere: public access goes through the shared HTTPS proxy
+# (proxy-net) and the database is the shared MySQL (db-net), never published.
+
+services:
+  backend:
+    build: ./stockpilot-backend
+    image: stockpilot-backend:${APP_ENV:?Define APP_ENV (test o prod)}
+    container_name: stockpilot-${APP_ENV}-backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      # SuperAdmin bootstrap: created only when the users table is empty.
+      APP_SUPERADMIN_EMAIL: ${APP_SUPERADMIN_EMAIL:-}
+      APP_SUPERADMIN_PASSWORD: ${APP_SUPERADMIN_PASSWORD:-}
+    networks:
+      - app
+      - db-net
+
+  frontend:
+    build: ./stockpilot-frontend
+    image: stockpilot-frontend:${APP_ENV}
+    container_name: stockpilot-${APP_ENV}-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - app
+      - proxy-net
+
+networks:
+  app:
+    driver: bridge
+  proxy-net:
+    external: true
+  db-net:
+    external: true
