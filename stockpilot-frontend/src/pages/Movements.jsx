@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as movementService from '../services/movementService.js'
 import * as productService from '../services/productService.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import Modal from '../components/Modal.jsx'
 import { Spinner } from '../components/Spinner.jsx'
@@ -15,6 +16,10 @@ function formatDate(iso) {
 
 export default function Movements() {
   const toast = useToast()
+  const { isAdmin } = useAuth()
+  // Business rule (matches backend): only ADMIN/SUPERADMIN register inbound stock (IN).
+  const canRegisterIn = isAdmin
+  const defaultType = canRegisterIn ? 'IN' : 'OUT'
   const [products, setProducts] = useState([])
   const [movements, setMovements] = useState([])
   const [productIdFilter, setProductIdFilter] = useState('')
@@ -22,7 +27,7 @@ export default function Movements() {
   const [dateFromFilter, setDateFromFilter] = useState('')
   const [dateToFilter, setDateToFilter] = useState('')
   const [loading, setLoading] = useState(true)
-  const [form, setForm] = useState({ productId: '', type: 'IN', quantity: '', description: '' })
+  const [form, setForm] = useState({ productId: '', type: canRegisterIn ? 'IN' : 'OUT', quantity: '', description: '' })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [confirmed, setConfirmed] = useState(null)
@@ -74,6 +79,7 @@ export default function Movements() {
     : ''
 
   const handleTypeChange = (type) => {
+    if (type === 'IN' && !canRegisterIn) return
     setForm((current) => ({ ...current, type }))
   }
 
@@ -103,7 +109,7 @@ export default function Movements() {
         description: confirmed.description.trim(),
       })
       toast.success('Movimiento registrado.')
-      setForm({ productId: '', type: 'IN', quantity: '', description: '' })
+      setForm({ productId: '', type: defaultType, quantity: '', description: '' })
       setErrors({})
       setConfirmed(null)
       await Promise.all([
@@ -143,13 +149,15 @@ export default function Movements() {
           <div className="form-field">
             <span className="field-label">Tipo</span>
             <div className="segmented" role="group" aria-label="Tipo de movimiento">
-              <button
-                type="button"
-                className={`segment segment-in ${form.type === 'IN' ? 'segment-active' : ''}`}
-                onClick={() => handleTypeChange('IN')}
-              >
-                <IconArrowDown /> {MOVEMENT_TYPE_LABELS.IN}
-              </button>
+              {canRegisterIn && (
+                <button
+                  type="button"
+                  className={`segment segment-in ${form.type === 'IN' ? 'segment-active' : ''}`}
+                  onClick={() => handleTypeChange('IN')}
+                >
+                  <IconArrowDown /> {MOVEMENT_TYPE_LABELS.IN}
+                </button>
+              )}
               <button
                 type="button"
                 className={`segment segment-out ${form.type === 'OUT' ? 'segment-active' : ''}`}

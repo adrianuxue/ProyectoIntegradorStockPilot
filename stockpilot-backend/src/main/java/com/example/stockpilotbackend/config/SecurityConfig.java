@@ -75,7 +75,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/productos/**", "/api/categorias/**")
                         .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/movimientos")
-                        .hasRole("ADMIN")
+                        .authenticated()
                         .anyRequest().authenticated())
                 .authenticationProvider(daoAuthenticationProvider)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

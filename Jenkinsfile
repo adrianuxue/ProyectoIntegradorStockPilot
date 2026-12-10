@@ -17,7 +17,11 @@ pipeline {
         stage('Validar rama') {
             steps {
                 script {
-                    if (!(env.BRANCH_NAME in ['test', 'prod'])) {
+                    // PR builds (BRANCH_NAME = "PR-<n>") are validation-only:
+                    // they run the backend tests but never deploy. Only the
+                    // test/prod branch builds (post-merge) deploy.
+                    env.DEPLOY_ALLOWED = (env.BRANCH_NAME in ['test', 'prod']) ? 'true' : 'false'
+                    if (env.DEPLOY_ALLOWED == 'false' && !env.BRANCH_NAME.startsWith('PR-')) {
                         currentBuild.result = 'NOT_BUILT'
                         error("La rama '${env.BRANCH_NAME}' no se despliega (solo test y prod).")
                     }
@@ -40,6 +44,7 @@ pipeline {
             }
         }
         stage('Redes compartidas') {
+            when { expression { env.DEPLOY_ALLOWED == 'true' } }
             steps {
                 sh '''
                     for red in proxy-net db-net; do
@@ -49,6 +54,7 @@ pipeline {
             }
         }
         stage('Parar servicios') {
+            when { expression { env.DEPLOY_ALLOWED == 'true' } }
             steps {
                 withCredentials([file(credentialsId: "stockpilot-env-${env.BRANCH_NAME}", variable: 'ENV_FILE')]) {
                     sh 'docker compose --env-file "$ENV_FILE" down || true'
@@ -56,6 +62,7 @@ pipeline {
             }
         }
         stage('Construir imagenes') {
+            when { expression { env.DEPLOY_ALLOWED == 'true' } }
             steps {
                 withCredentials([file(credentialsId: "stockpilot-env-${env.BRANCH_NAME}", variable: 'ENV_FILE')]) {
                     sh 'docker compose --env-file "$ENV_FILE" build --no-cache'
@@ -63,6 +70,7 @@ pipeline {
             }
         }
         stage('Levantar') {
+            when { expression { env.DEPLOY_ALLOWED == 'true' } }
             steps {
                 withCredentials([file(credentialsId: "stockpilot-env-${env.BRANCH_NAME}", variable: 'ENV_FILE')]) {
                     sh 'docker compose --env-file "$ENV_FILE" up -d --force-recreate'
@@ -70,6 +78,7 @@ pipeline {
             }
         }
         stage('Limpiar') {
+            when { expression { env.DEPLOY_ALLOWED == 'true' } }
             steps {
                 sh 'docker image prune -f'
             }
@@ -78,5 +87,12 @@ pipeline {
     post {
         success { echo "Desplegado en ${env.BRANCH_NAME}" }
         failure { echo "Fallo el despliegue de ${env.BRANCH_NAME}" }
+        always {
+            script {
+                if (env.DEPLOY_ALLOWED == 'false') {
+                    echo "Build de validación (rama ${env.BRANCH_NAME}): tests sin despliegue."
+                }
+            }
+        }
     }
 }

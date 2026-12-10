@@ -4,7 +4,7 @@ export const TOKEN_KEY = 'stockpilot_token'
 export const USER_KEY = 'stockpilot_user'
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${import.meta.env.BASE_URL}api`,
 })
 
 api.interceptors.request.use((config) => {
