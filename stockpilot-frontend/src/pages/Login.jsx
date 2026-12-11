@@ -54,17 +54,7 @@ export default function Login() {
   return (
     <div className="login-page">
       <aside className="login-panel">
-        <div className="login-panel-head">
-          <LogoMark size={40} />
-          <span className="login-wordmark">StockPilot</span>
-        </div>
-        <div className="login-panel-body">
-          <p className="login-value">
-            Visibilidad de stock en tiempo real, control de movimientos e inventario auditable para
-            operaciones empresariales.
-          </p>
-        </div>
-        <span className="login-panel-foot">Panel de instrumentos / Control de inventario</span>
+        <LogoMark size={40} />
       </aside>
       <main className="login-form-side">
         <form className="login-card" onSubmit={handleSubmit} noValidate>
